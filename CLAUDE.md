@@ -52,7 +52,7 @@ TLS verification is enforced by default. Use `--sw-insecure` to skip verificatio
 
 ### CORS / CSRF (`internal/swmcp/cors.go`)
 
-`sse` and `streamable` transports support `--allowed-origins` (comma-separated). When set, requests with an `Origin` header not in the list are rejected with `403 Forbidden`. CORS response headers are set for allowed origins. When the flag is empty (default), all origins are permitted. The middleware is injected via `WithHTTPServer` / `WithStreamableHTTPServer` so the MCP handler is wrapped rather than forked.
+`corsMiddleware` is the origin policy shared by `sse` and `streamable`; `newSSEMux` / `newStreamableMux` wrap the SDK handler with it, so a rejected request gets `403 Forbidden` before MCP handling. Requests without `Origin` pass (non-browser clients; browsers send `Origin` on every POST). With `--allowed-origins` unset, only loopback origins (http/https on `localhost`, `127.0.0.0/8` or `[::1]`, any port) are accepted. A configured list replaces that default and matches exactly; `*` accepts any origin and logs a startup warning. Accepted origins get CORS response headers.
 
 ### Server Wiring (`internal/swmcp/server.go`)
 

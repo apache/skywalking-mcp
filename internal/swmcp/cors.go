@@ -18,16 +18,15 @@
 package swmcp
 
 import (
+	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
+
+	"github.com/sirupsen/logrus"
 )
 
-// corsMiddleware adds CORS response headers and enforces origin validation.
-// When allowedOrigins is empty, every request with an Origin header is
-// reflected back — i.e., CORS is open and all browser origins work.
-// When allowedOrigins is non-empty, only listed origins receive CORS headers;
-// requests from any other origin receive 403 Forbidden. Use "*" as an entry
-// to explicitly allow all origins via the wildcard header.
 // defaultAllowedHeaders covers the fixed headers the MCP transports read:
 // Mcp-Protocol-Version, Mcp-Method, and Mcp-Name are required by protocol
 // 2026-07-28; Mcp-Session-Id and Last-Event-ID are sent by clients on
@@ -35,27 +34,37 @@ import (
 const defaultAllowedHeaders = "Content-Type, Authorization, Accept, " +
 	"Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID"
 
+// corsMiddleware is the origin policy both HTTP transports share. A request
+// whose Origin the policy does not accept is rejected with 403 before it
+// reaches the MCP handler; an accepted one gets CORS response headers.
+//
+// A request without Origin passes. Every message an MCP client sends is a POST
+// and a browser attaches Origin to every POST, so a web page cannot send one
+// without it. A browser GET may omit Origin, but a GET only opens the stream
+// the server answers on; a request on it still needs a POST.
 func corsMiddleware(allowedOrigins []string, next http.Handler) http.Handler {
+	logOriginPolicy(allowedOrigins)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Every answer here depends on Origin, a 403 or one to a request without
+		// it included, so a shared cache must not serve it to another origin.
+		w.Header().Set("Vary", "Origin, Access-Control-Request-Headers")
 		origin := r.Header.Get("Origin")
 		if origin != "" {
-			if len(allowedOrigins) == 0 || isOriginAllowed(origin, allowedOrigins) {
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-				// Protocol 2026-07-28 mirrors tool parameters annotated with
-				// x-mcp-header into dynamic Mcp-Param-* request headers, so the
-				// allowed set cannot be enumerated statically; reflect whatever
-				// the preflight declares. Origin validation above remains the
-				// security gate.
-				if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
-					w.Header().Set("Access-Control-Allow-Headers", requested)
-				} else {
-					w.Header().Set("Access-Control-Allow-Headers", defaultAllowedHeaders)
-				}
-				w.Header().Set("Vary", "Origin, Access-Control-Request-Headers")
-			} else {
-				http.Error(w, "forbidden: origin not allowed", http.StatusForbidden)
+			if !isOriginAllowed(origin, allowedOrigins) {
+				http.Error(w, "forbidden: origin not allowed, see --allowed-origins", http.StatusForbidden)
 				return
+			}
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			// Protocol 2026-07-28 mirrors tool parameters annotated with
+			// x-mcp-header into dynamic Mcp-Param-* request headers, so the
+			// allowed set cannot be enumerated statically; reflect whatever
+			// the preflight declares. Origin validation above remains the
+			// security gate.
+			if requested := r.Header.Get("Access-Control-Request-Headers"); requested != "" {
+				w.Header().Set("Access-Control-Allow-Headers", requested)
+			} else {
+				w.Header().Set("Access-Control-Allow-Headers", defaultAllowedHeaders)
 			}
 		}
 		if r.Method == http.MethodOptions {
@@ -66,15 +75,46 @@ func corsMiddleware(allowedOrigins []string, next http.Handler) http.Handler {
 	})
 }
 
-// isOriginAllowed reports whether origin is in the allowed list.
-// The wildcard "*" matches any origin.
+// isOriginAllowed reports whether a browser at origin may use the server.
+// Without an allowlist only loopback origins are accepted, so a server nobody
+// configured serves local browser tools but no remote web page. A configured
+// list replaces that default; its "*" entry accepts every origin.
 func isOriginAllowed(origin string, allowed []string) bool {
+	if len(allowed) == 0 {
+		return isLoopbackOrigin(origin)
+	}
 	for _, a := range allowed {
 		if a == "*" || a == origin {
 			return true
 		}
 	}
 	return false
+}
+
+// isLoopbackOrigin reports whether origin is an http(s) origin on localhost or
+// a loopback IP, on any port. DNS rebinding cannot forge one: it changes the
+// address a name resolves to, not the Origin the page carries.
+func isLoopbackOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func logOriginPolicy(allowed []string) {
+	switch {
+	case len(allowed) == 0:
+		logrus.Info("--allowed-origins is not set: browser requests are accepted from loopback origins only")
+	case slices.Contains(allowed, "*"):
+		logrus.Warn(`--allowed-origins includes "*": any web page opened in a browser that can reach this server ` +
+			"can query SkyWalking through it")
+	}
 }
 
 // parseAllowedOrigins splits a comma-separated list of origins.
