@@ -39,9 +39,9 @@ const defaultAllowedHeaders = "Content-Type, Authorization, Accept, " +
 // reaches the MCP handler; an accepted one gets CORS response headers.
 //
 // A request without Origin passes. Every message an MCP client sends is a POST
-// and a browser attaches Origin to every POST, so a web page cannot send one
-// without it. A browser GET may omit Origin, but a GET only opens the stream
-// the server answers on; a request on it still needs a POST.
+// and browsers attach Origin to every POST by default, so a web page cannot
+// send one without it. A browser GET may omit Origin, but a GET only opens the
+// stream the server answers on; a request on it still needs a POST.
 func corsMiddleware(allowedOrigins []string, next http.Handler) http.Handler {
 	logOriginPolicy(allowedOrigins)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

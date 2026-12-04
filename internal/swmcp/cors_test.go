@@ -126,7 +126,7 @@ func TestCORSEmptyAllowlistRejectsOtherOrigins(t *testing.T) {
 			if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "" {
 				t.Fatalf("ACAO header should be absent for rejected origin, got %q", got)
 			}
-			if got := rr.Header().Get("Vary"); !strings.Contains(got, "Origin") {
+			if got := rr.Result().Header.Get("Vary"); !strings.Contains(got, "Origin") {
 				t.Fatalf("Vary = %q on a rejected origin, want Origin so caches key on it", got)
 			}
 		})

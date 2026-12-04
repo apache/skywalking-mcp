@@ -97,8 +97,8 @@ operator allows it. A request with a rejected origin gets `403 Forbidden` before
 it reaches the MCP handler.
 
 - **No `Origin` header: accepted.** MCP clients outside a browser (Claude Code,
-  the MCP SDKs, agent runtimes, curl) do not send one. A browser does on every
-  POST, and every message an MCP client sends is a POST.
+  the MCP SDKs, agent runtimes, curl) do not send one. Browsers do on every
+  POST by default, and every message an MCP client sends is a POST.
 - **`--allowed-origins` unset: loopback origins only.** http or https on
   `localhost`, `127.0.0.0/8` or `[::1]`, any port, so local browser tools such as
   MCP Inspector work out of the box. Any other origin, including `null`, is rejected.

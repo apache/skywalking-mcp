@@ -249,6 +249,7 @@ func TestOriginPolicyOnEachTransport(t *testing.T) {
 		{name: "unset list, null origin", origin: "null", forbidden: true},
 		{name: "listed origin", allowed: []string{allowedOrigin}, origin: allowedOrigin},
 		{name: "unlisted loopback origin", allowed: []string{allowedOrigin}, origin: loopbackOrigin, forbidden: true},
+		{name: "listed host on another port", allowed: []string{allowedOrigin}, origin: allowedOrigin + ":8443", forbidden: true},
 		{name: "wildcard, foreign origin", allowed: []string{"*"}, origin: foreignOrigin},
 	}
 
