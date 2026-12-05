@@ -130,8 +130,9 @@ func validateConfiguredSkyWalkingURL() error {
 const disableLocalhostProtectionUsage = "Disable DNS rebinding protection, which rejects loopback requests " +
 	"carrying a non-localhost Host header. Enable only behind a trusted reverse proxy that preserves the public Host."
 
-const allowedOriginsUsage = "Comma-separated allowed CORS origins. " +
-	"Empty = open (any origin reflected). Use * for wildcard header."
+const allowedOriginsUsage = "Comma-separated browser origins allowed to use the server, e.g. https://app.example.com. " +
+	"Unset = loopback origins only (http/https on localhost, 127.0.0.0/8 or [::1], any port); a list replaces that default. " +
+	"* allows any origin (insecure). Requests without an Origin header, from non-browser clients, are always accepted."
 
 // ConfigureEnv applies the environment variable conventions shared by the root
 // command's viper and the per-transport ones.

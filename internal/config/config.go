@@ -96,7 +96,7 @@ type StreamableServerConfig struct {
 
 // HTTPTransportConfig holds the settings shared by the HTTP transports.
 type HTTPTransportConfig struct {
-	// Allowed CORS origins, empty reflects any origin
+	// Browser origins allowed to use the server; empty accepts loopback origins only
 	AllowedOrigins []string
 
 	// DisableLocalhostProtection turns off DNS rebinding protection

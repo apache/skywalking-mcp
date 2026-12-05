@@ -50,13 +50,13 @@ Global Flags:
 SSE-specific Flags:
       --sse-address string     Host and port for the SSE server (default "localhost:8000")
       --base-path string       Base path for the SSE server
-      --allowed-origins string Comma-separated list of allowed CORS origins. Empty reflects any origin (open CORS). Use * to send the wildcard header.
+      --allowed-origins string Comma-separated browser origins allowed to use the server. Unset accepts loopback origins only; * allows any (see Browser origins below)
       --disable-localhost-protection  Disable DNS rebinding protection (see Reverse proxies below)
 
 Streamable-specific Flags:
       --address string         Host and port for the Streamable HTTP server (default "localhost:8000")
       --endpoint-path string   Endpoint path for the Streamable HTTP server (default "/mcp")
-      --allowed-origins string Comma-separated list of allowed CORS origins. Empty reflects any origin (open CORS). Use * to send the wildcard header.
+      --allowed-origins string Comma-separated browser origins allowed to use the server. Unset accepts loopback origins only; * allows any (see Browser origins below)
       --disable-localhost-protection  Disable DNS rebinding protection (see Reverse proxies below)
 
 Use "swmcp [command] --help" for more information about a command.
@@ -80,7 +80,7 @@ bin/swmcp stdio --sw-url https://localhost:12800 --sw-insecure
 # or use SSE server
 bin/swmcp sse --sse-address localhost:8000 --base-path /mcp --sw-url http://localhost:12800
 
-# restrict CORS to specific origins (SSE and streamable transports)
+# allow browser clients served from these origins (SSE and streamable transports)
 bin/swmcp streamable --sw-url http://localhost:12800 --allowed-origins "http://localhost:3000,https://app.example.com"
 ```
 
@@ -88,6 +88,30 @@ Transport URL behavior:
 
 - `stdio`, `sse`, and `streamable` all use the configured `--sw-url` value (or the default `http://localhost:12800/graphql`).
 - `sse` and `streamable` ignore request-level URL override headers.
+
+### Browser origins
+
+The `sse` and `streamable` transports check the `Origin` header browsers send, so
+a web page cannot use the server, and the OAP credentials it holds, unless the
+operator allows it. A request with a rejected origin gets `403 Forbidden` before
+it reaches the MCP handler.
+
+- **No `Origin` header: accepted.** MCP clients outside a browser (Claude Code,
+  the MCP SDKs, agent runtimes, curl) do not send one. Browsers do on every
+  POST by default, and every message an MCP client sends is a POST.
+- **`--allowed-origins` unset: loopback origins only.** http or https on
+  `localhost`, `127.0.0.0/8` or `[::1]`, any port, so local browser tools such as
+  MCP Inspector work out of the box. Any other origin, including `null`, is rejected.
+- **`--allowed-origins` set: the listed origins only,** matched exactly as the
+  browser sends them (`scheme://host[:port]`, no trailing slash). The list
+  replaces the loopback default; list a local tool's origin too if it still needs
+  access.
+- **`*`: any origin.** This restores what an unset list did before 0.3.0, and the
+  server logs a warning at startup. Use it only when no browser that can reach the
+  server opens untrusted pages.
+
+`SW_ALLOWED_ORIGINS` sets the same list from the environment; the flag wins when
+both are given.
 
 ### Reverse proxies
 
@@ -110,8 +134,8 @@ bin/swmcp streamable --sw-url http://localhost:12800 \
   --disable-localhost-protection --allowed-origins https://mcp.example.com
 ```
 
-Disabling the protection while leaving CORS open (the default) lets any web page
-drive the server through the browser of anyone on that host.
+Disabling the protection while allowing `*` lets any web page drive the server
+through the browser of anyone on that host.
 
 ### Usage with Cursor, Copilot, Claude Code
 
